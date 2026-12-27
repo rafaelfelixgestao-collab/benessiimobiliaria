@@ -52,10 +52,24 @@ alter table public.contacts drop column notes;
 -- 3) Integridade financeira e competência.
 alter table public.financial_entries
   add column competence_month date;
-update public.financial_entries
-set competence_month = date_trunc('month', due_date)::date
-where competence_month is null;
-alter table public.financial_entries alter column competence_month set not null;
+-- Não inferir competência histórica a partir do vencimento: são conceitos distintos.
+-- Linhas antigas ficam NULL até revisão contábil; novos lançamentos exigem competência.
+create or replace function public.require_financial_competence()
+returns trigger language plpgsql set search_path = ''
+as $
+begin
+  if new.competence_month is null then
+    raise exception 'Informe competence_month (primeiro dia do mês de competência)';
+  end if;
+  if extract(day from new.competence_month) <> 1 then
+    raise exception 'competence_month deve ser o primeiro dia do mês';
+  end if;
+  return new;
+end;
+$;
+create trigger financial_entries_require_competence
+before insert or update on public.financial_entries
+for each row execute function public.require_financial_competence();
 alter table public.financial_entries
   add constraint financial_entries_payment_consistency
   check (
@@ -71,12 +85,24 @@ update public.third_party_ledger
 set direction = case
   when entry_type in ('rent_received','deposit') then 'credit'
   when entry_type = 'owner_payout' then 'debit'
-  else 'credit'
+  else null
 end;
-alter table public.third_party_ledger alter column direction set not null;
 alter table public.third_party_ledger
   add constraint third_party_ledger_direction_check
-  check (direction in ('credit','debit'));
+  check (direction in ('credit','debit') or direction is null);
+create or replace function public.require_third_party_direction()
+returns trigger language plpgsql set search_path = ''
+as $
+begin
+  if new.direction is null then
+    raise exception 'Informe direction: credit aumenta o saldo devido; debit reduz o saldo devido';
+  end if;
+  return new;
+end;
+$;
+create trigger third_party_ledger_require_direction
+before insert or update on public.third_party_ledger
+for each row execute function public.require_third_party_direction();
 
 -- 5) Status e unidade/tipo de contrato deixam de ser texto livre/combinações inválidas.
 alter table public.contracts
@@ -327,25 +353,16 @@ create policy contracts_owner_all on public.contracts for all to authenticated
 using (public.has_role(auth.uid(),'owner')) with check (public.has_role(auth.uid(),'owner'));
 create policy contracts_operations_all on public.contracts for all to authenticated
 using (public.has_role(auth.uid(),'operations')) with check (public.has_role(auth.uid(),'operations'));
-create policy contracts_agent_read on public.contracts for select to authenticated
-using (public.has_role(auth.uid(),'agent') and exists (
-  select 1 from public.leads l
-  join public.contract_parties cp on cp.contact_id = l.contact_id
-  where l.assigned_to = auth.uid() and l.stage = 'won' and cp.contract_id = contracts.id
-));
+-- O acesso do agent a contratos ocorre pela view abaixo, que mascara valores.
+-- Evita também recursão entre policies de contracts e contract_parties.
+
 
 create policy contract_parties_owner_all on public.contract_parties for all to authenticated
 using (public.has_role(auth.uid(),'owner')) with check (public.has_role(auth.uid(),'owner'));
 create policy contract_parties_operations_all on public.contract_parties for all to authenticated
 using (public.has_role(auth.uid(),'operations')) with check (public.has_role(auth.uid(),'operations'));
-create policy contract_parties_agent_read on public.contract_parties for select to authenticated
-using (public.has_role(auth.uid(),'agent') and exists (
-  select 1 from public.contracts c
-  join public.leads l on l.stage = 'won'
-  join public.contacts ct on ct.id = l.contact_id
-  where c.id = contract_parties.contract_id and l.assigned_to = auth.uid()
-    and ct.id = contract_parties.contact_id
-));
+-- Agent não consulta contract_parties diretamente; a view controlada expõe somente o necessário.
+
 
 create policy financial_owner_all on public.financial_entries for all to authenticated
 using (public.has_role(auth.uid(),'owner')) with check (public.has_role(auth.uid(),'owner'));
@@ -376,6 +393,27 @@ create policy contact_private_operations_all on public.contact_private for all t
 using (public.has_role(auth.uid(),'operations')) with check (public.has_role(auth.uid(),'operations'));
 create policy contact_private_finance_read on public.contact_private for select to authenticated
 using (public.has_role(auth.uid(),'finance'));
+
+-- View de contratos para agent: valores financeiros sempre ocultos.
+create or replace view public.agent_contracts
+with (security_barrier = true)
+as
+select c.id, c.property_id, c.business_unit, c.contract_type, c.status,
+       c.start_date, c.end_date, c.created_at,
+       null::numeric(14,2) as gross_amount,
+       null::numeric(14,2) as commission_amount
+from public.contracts c
+where public.has_role(auth.uid(),'agent')
+  and exists (
+    select 1
+    from public.leads l
+    join public.contract_parties cp on cp.contract_id = c.id
+    where l.assigned_to = auth.uid()
+      and l.stage = 'won'
+      and cp.contact_id = l.contact_id
+  );
+revoke all on public.agent_contracts from anon, authenticated;
+grant select on public.agent_contracts to authenticated;
 
 -- Sem política portal_client: permanece sem acesso nesta fase.
 commit;
