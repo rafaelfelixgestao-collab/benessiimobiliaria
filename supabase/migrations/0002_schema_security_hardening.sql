@@ -324,11 +324,22 @@ using (
 );
 create policy contacts_agent_insert on public.contacts for insert to authenticated
 with check (public.has_role(auth.uid(),'agent') and created_by = auth.uid());
+create policy contacts_agent_update_own on public.contacts for update to authenticated
+using (public.has_role(auth.uid(),'agent') and created_by = auth.uid())
+with check (public.has_role(auth.uid(),'agent') and created_by = auth.uid());
+create policy contacts_finance_read on public.contacts for select to authenticated
+using (public.has_role(auth.uid(),'finance'));
 
 create policy contact_roles_owner_all on public.contact_roles for all to authenticated
 using (public.has_role(auth.uid(),'owner')) with check (public.has_role(auth.uid(),'owner'));
 create policy contact_roles_operations_all on public.contact_roles for all to authenticated
 using (public.has_role(auth.uid(),'operations')) with check (public.has_role(auth.uid(),'operations'));
+create policy contact_roles_agent_read on public.contact_roles for select to authenticated
+using (public.has_role(auth.uid(),'agent') and exists (
+  select 1 from public.contacts c where c.id = contact_roles.contact_id
+));
+create policy contact_roles_finance_read on public.contact_roles for select to authenticated
+using (public.has_role(auth.uid(),'finance'));
 
 create policy properties_owner_all on public.properties for all to authenticated
 using (public.has_role(auth.uid(),'owner')) with check (public.has_role(auth.uid(),'owner'));
@@ -336,6 +347,8 @@ create policy properties_operations_all on public.properties for all to authenti
 using (public.has_role(auth.uid(),'operations')) with check (public.has_role(auth.uid(),'operations'));
 create policy properties_agent_read on public.properties for select to authenticated
 using (public.has_role(auth.uid(),'agent') and status <> 'draft');
+create policy properties_finance_read on public.properties for select to authenticated
+using (public.has_role(auth.uid(),'finance'));
 
 create policy property_owners_owner_all on public.property_owners for all to authenticated
 using (public.has_role(auth.uid(),'owner')) with check (public.has_role(auth.uid(),'owner'));
