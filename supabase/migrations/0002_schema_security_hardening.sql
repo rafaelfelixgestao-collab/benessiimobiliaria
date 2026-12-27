@@ -251,7 +251,9 @@ grant select, insert, update, delete on public.profiles to authenticated;
 grant select, insert, update, delete on public.user_roles, public.user_business_units to authenticated;
 grant select, insert, update, delete on public.contacts, public.contact_roles,
   public.properties, public.property_owners, public.property_offers,
-  public.leads, public.lead_properties, public.contracts, public.contract_parties to authenticated;
+  public.leads, public.lead_properties, public.contract_parties to authenticated;
+grant insert, update, delete on public.contracts to authenticated;
+revoke select on public.contracts from authenticated;
 grant select, insert, update on public.financial_entries to authenticated;
 grant select, insert on public.third_party_ledger to authenticated;
 grant select on public.audit_log to authenticated;
@@ -403,14 +405,19 @@ select c.id, c.property_id, c.business_unit, c.contract_type, c.status,
        null::numeric(14,2) as gross_amount,
        null::numeric(14,2) as commission_amount
 from public.contracts c
-where public.has_role(auth.uid(),'agent')
-  and exists (
+where (
+    public.has_role(auth.uid(),'owner')
+    or public.has_role(auth.uid(),'operations')
+    or public.has_role(auth.uid(),'finance')
+    or (public.has_role(auth.uid(),'manager') and public.has_bu(auth.uid(), c.business_unit))
+    or (public.has_role(auth.uid(),'agent') and exists (
     select 1
     from public.leads l
     join public.contract_parties cp on cp.contract_id = c.id
     where l.assigned_to = auth.uid()
       and l.stage = 'won'
       and cp.contact_id = l.contact_id
+    ))
   );
 revoke all on public.agent_contracts from anon, authenticated;
 grant select on public.agent_contracts to authenticated;
