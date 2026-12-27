@@ -454,5 +454,17 @@ where (
 revoke all on public.agent_contracts from anon, authenticated;
 grant select on public.agent_contracts to authenticated;
 
+-- Visão com valores somente para papéis internos autorizados.
+create or replace view public.contracts_internal
+with (security_barrier = true)
+as
+select c.*
+from public.contracts c
+where public.has_role(auth.uid(),'owner')
+   or public.has_role(auth.uid(),'operations')
+   or public.has_role(auth.uid(),'finance');
+revoke all on public.contracts_internal from anon, authenticated;
+grant select on public.contracts_internal to authenticated;
+
 -- Sem política portal_client: permanece sem acesso nesta fase.
 commit;
