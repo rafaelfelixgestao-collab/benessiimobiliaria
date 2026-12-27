@@ -23,7 +23,7 @@ O acesso de `anon` não recebe grants. As tabelas continuam com RLS habilitada. 
 | Contatos | CRUD | CRUD | Leitura da carteira/criados; criação; sem alteração ainda | Sem acesso operacional | Sem acesso operacional |
 | Dados privados de contato | CRUD | CRUD | Sem acesso | Leitura | Sem acesso |
 | Imóveis e ofertas | CRUD | CRUD | Leitura sem rascunhos/ofertas ativas | Sem acesso | Ainda não liberado |
-| Leads e vínculos | CRUD | CRUD | Leitura atribuídos; criação/alteração restrita | Sem acesso | Ainda não liberado |
+| Leads e vínculos | CRUD | CRUD | Lead atribuído: leitura/criação/alteração; vínculo com imóvel: leitura | Sem acesso | Ainda não liberado |
 | Contratos | CRUD | CRUD | Leitura pela view sem valores | Sem acesso | Leitura pela view se houver BU |
 | Financeiro próprio | Leitura/criação/alteração; sem exclusão | Sem acesso | Sem acesso | CRUD sem exclusão | Leitura por BU |
 | Razão de terceiros | Leitura/criação | Leitura | Sem acesso | Leitura/criação | Sem acesso |
@@ -70,7 +70,7 @@ A matriz acima é deliberadamente conservadora. As permissões completas de Mana
 
 - A migration foi revisada estaticamente, mas não foi executada em banco; constraints podem revelar dados legados inconsistentes.
 - A atribuição inicial de owner é manual e administrativa.
-- O modelo de acesso completo para Manager por BU e permissões de edição de Agent ainda não está concluído.
+- O modelo de acesso completo para Manager por BU e permissões de edição de Agent ainda não está concluído; Agent não altera vínculos lead-imóvel nesta versão.
 - A view de contratos é de leitura. Fluxos de alteração de contrato devem usar operações internas com RLS, sem expor valores ao Agent.
 - O vínculo `contacts.user_id` foi criado, mas nenhuma política de portal o utiliza nesta fase.
 - A soma de propriedade é protegida por trigger; ainda precisa de teste concorrente no Postgres real.
