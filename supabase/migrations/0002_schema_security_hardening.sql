@@ -68,6 +68,48 @@ where document_ref is not null or notes is not null;
 alter table public.contacts drop column document_ref;
 alter table public.contacts drop column notes;
 
+-- Preenche autoria no banco e impede que o cliente falsifique created_by.
+create or replace function public.set_created_by()
+returns trigger language plpgsql set search_path = ''
+as $
+begin
+  if tg_op = 'INSERT' then
+    if auth.uid() is not null then
+      new.created_by := auth.uid();
+    end if;
+  else
+    new.created_by := old.created_by;
+  end if;
+  return new;
+end;
+$;
+create trigger user_roles_set_created_by before insert or update on public.user_roles
+for each row execute function public.set_created_by();
+create trigger user_business_units_set_created_by before insert or update on public.user_business_units
+for each row execute function public.set_created_by();
+create trigger contacts_set_created_by before insert or update on public.contacts
+for each row execute function public.set_created_by();
+create trigger contact_roles_set_created_by before insert or update on public.contact_roles
+for each row execute function public.set_created_by();
+create trigger properties_set_created_by before insert or update on public.properties
+for each row execute function public.set_created_by();
+create trigger property_owners_set_created_by before insert or update on public.property_owners
+for each row execute function public.set_created_by();
+create trigger property_offers_set_created_by before insert or update on public.property_offers
+for each row execute function public.set_created_by();
+create trigger leads_set_created_by before insert or update on public.leads
+for each row execute function public.set_created_by();
+create trigger lead_properties_set_created_by before insert or update on public.lead_properties
+for each row execute function public.set_created_by();
+create trigger contracts_set_created_by before insert or update on public.contracts
+for each row execute function public.set_created_by();
+create trigger contract_parties_set_created_by before insert or update on public.contract_parties
+for each row execute function public.set_created_by();
+create trigger financial_entries_set_created_by before insert or update on public.financial_entries
+for each row execute function public.set_created_by();
+create trigger third_party_ledger_set_created_by before insert or update on public.third_party_ledger
+for each row execute function public.set_created_by();
+
 -- 3) Integridade financeira e competência.
 alter table public.financial_entries
   add column competence_month date;
@@ -258,6 +300,7 @@ create index if not exists property_owners_contact_id_idx on public.property_own
 create index if not exists property_offers_property_id_idx on public.property_offers(property_id);
 create index if not exists lead_properties_property_id_idx on public.lead_properties(property_id);
 create index if not exists third_party_ledger_contact_id_idx on public.third_party_ledger(contact_id);
+create index if not exists third_party_ledger_property_id_idx on public.third_party_ledger(property_id);
 create index if not exists third_party_ledger_contract_id_idx on public.third_party_ledger(contract_id);
 create index if not exists financial_entries_contract_id_idx on public.financial_entries(contract_id);
 create index if not exists financial_entries_competence_idx on public.financial_entries(competence_month);
