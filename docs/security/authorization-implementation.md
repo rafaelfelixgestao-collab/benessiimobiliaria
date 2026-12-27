@@ -41,7 +41,7 @@ A matriz acima é deliberadamente conservadora. As permissões completas de Mana
 - `financial_entries` não concede DELETE; cancelamento usa status `cancelled`.
 - Triggers gravam snapshots `old_data` e `new_data` em `audit_log`. O app não deve inserir auditoria manualmente.
 - `contact_private` separa documento e notas da tabela de contatos. Agent não recebe acesso a essa tabela.
-- `agent_contracts` é uma view de leitura que omite valores financeiros. A tabela base `contracts` não concede SELECT direto a authenticated.
+- `agent_contracts` é uma view de leitura que omite valores financeiros; `contracts_internal` expõe os valores apenas a Owner/Operations/Finance. A tabela base `contracts` não concede SELECT direto a authenticated. Owner/Operations/Finance consultam `contracts_internal`; Agent/Manager usam `agent_contracts`, sem valores.
 
 ## Aplicação e bootstrap
 
